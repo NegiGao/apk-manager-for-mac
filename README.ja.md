@@ -7,7 +7,8 @@
 端末に入っているアプリを**スマホの画面に出る実際の名前**で一覧表示し、APK を取り出すこともできます。
 
 Python 標準ライブラリだけで書かれたローカル Web UI を `.app` に包んだもので、`pip install` も
-Node も Xcode も不要です。外部に必要なのは `adb` だけで、それもアプリ内から自動ダウンロードできます。
+Node も Xcode も不要です。**Apple シリコン（M1 以降）の Mac ならダウンロードしてすぐ使えます**（`.app` に Python を同梱）。
+外部に必要なのは `adb` だけで、アプリ内から自動ダウンロードするか、下の「実行環境チェックと自動インストール」で入れられます。
 
 ![queue](docs/screenshot-queue.png)
 
@@ -106,21 +107,45 @@ Node も Xcode も不要です。外部に必要なのは `adb` だけで、そ�
 
 ## インストール
 
-1. [Releases](../../releases) から `APK-Manager-mac.zip` をダウンロードして展開します。
+1. [Releases](../../releases) から `APK-Manager-mac-v<バージョン>.zip` をダウンロードして展開します。
 2. **APK Manager.app** を好きな場所（アプリケーションフォルダなど）に移動します。
-3. **初回は右クリック →「開く」→「開く」** が必要です。未署名アプリは普通のダブルクリックでは
-   macOS に止められます。チェックごと外すなら:
+3. **初回起動**：未署名アプリは普通のダブルクリックでは macOS に止められます。macOS 14 以前は右クリック →
+   「開く」→「開く」。macOS 15 以降は一度ダブルクリックして止められた後、**システム設定 → プライバシーとセキュリティ**
+   の下の方にある**「このまま開く」**を押します。チェックごと外すなら:
    ```bash
    xattr -dr com.apple.quarantine "/Applications/APK Manager.app"
    ```
 4. ウインドウを閉じれば終了します（約 25 秒後。インストール中は終了しません）。
 
-**Python 3.8 以上**が必要です。macOS 単体には使える Python は入っていません。`/usr/bin/python3` は Xcode
-コマンドラインツール（`xcode-select --install`、現在は 3.9 が入ります）を入れるまでは中身のない入口です。Homebrew
-（`brew install python`）や python.org のインストーラでも構いません。起動スクリプトはこれらを絶対パスで探し
-（Finder から起動したアプリにはターミナルの `PATH` が渡らないため）、見つからなければ案内を表示します。
-実機の Mac ではまだ検証していません。[受け入れチェックリスト](docs/MAC_ACCEPTANCE.md)と
-`tools/mac_diagnose.sh`（読み取り専用の診断）を参照してください。
+**何をインストールすればいい？**
+
+| Mac | Python | adb |
+|---|---|---|
+| Apple シリコン（M1 以降） | 不要：`.app` に同梱（Python 3.12、本アプリ専用） | アプリ内でワンクリック、または下のスクリプト |
+| Intel | Python 3.8 以上：下のスクリプトで自動インストール、または自分で入れる | 同上 |
+
+**実行環境チェックと自動インストール**（`tools/setup_mac.command`、`.app` 内にも同梱）：本アプリが使える Python と
+adb を確認し、足りないものは公式のダウンロードリンクを表示して、確認のうえ自動でダウンロード・検証・インストール
+します。入れ先は `~/Library/Application Support/APK安装管家/` で本アプリ専用です。管理者パスワード不要で、
+システムの Python・`PATH`・シェル設定は変更せず、adb サーバーの起動・再起動・終了も一切しません。
+事前のダウンロードは不要で、「ターミナル」にこの 1 行を貼り付けるだけです:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/NegiGao/apk-manager-for-mac/main/tools/setup_mac.command | bash
+```
+
+- Python は [python-build-standalone](https://github.com/astral-sh/python-build-standalone)（バージョン固定、SHA-256 検証）、
+  adb は Google 公式の platform-tools から取得します。
+- `--check` は確認とリンク表示のみ（ダウンロードしない）、`--yes` は確認を省略します。
+- 使える Python が見つからないとき、APK Manager をダブルクリックすると案内が出て、**「自動インストール」**を押すと
+  このスクリプトをターミナルで実行します。
+
+Python を自分で入れても構いません：Xcode コマンドラインツール（`xcode-select --install`。入れるまで `/usr/bin/python3`
+は中身のない入口です）、Homebrew（`brew install python`）、python.org のインストーラ。Apple シリコンでは起動スクリプトが
+まず同梱の Python を試し起動し、失敗したら（macOS にブロックされた場合など）ログに残してこれらの場所に切り替えます。
+Intel Mac では同梱版を使いません。Finder から起動したアプリにはターミナルの `PATH` が渡らないため、すべて絶対パスで
+探します。実機での状況は[受け入れチェックリスト](docs/MAC_ACCEPTANCE.md)と `tools/mac_diagnose.sh`（読み取り専用の診断）を
+参照してください。
 
 同時に動くのは 1 つだけです（ロックファイルで判定。もう一度ダブルクリックするとウインドウが開き直すだけ）。
 古いバージョンが動いていて「待機中」と報告した場合だけ、終了させて新しい版に交代します。作業中（インストール・
@@ -133,7 +158,7 @@ Node も Xcode も不要です。外部に必要なのは `adb` だけで、そ�
 2. 設定 → 開発者向けオプション → **USB デバッグ**を有効化（Xiaomi 系は **USB 経由のインストール**も）。
 3. ケーブルで接続し、スマホ側の確認ダイアログで**許可**をタップ。
 
-`adb` が入っていない場合は、**設定 → adb を自動ダウンロード**から Google 公式の platform-tools を取得できます。
+`adb` が入っていない場合は、**設定 → adb を自動ダウンロード**から Google 公式の platform-tools を取得できます。上のチェックスクリプトでも入れられます。
 
 ---
 
@@ -197,7 +222,8 @@ python3 tests/acceptance.py      # 全シナリオ（約 10 分）。失敗が�
 python3 tests/acceptance.py 10 13  # 一部だけ
 APKMGR_TEST_SERVER_PY=/path/to/python3.9 python3 tests/acceptance.py   # アプリを 3.9 で動かす
 APKMGR_TEST_EVIDENCE=./evidence python3 tests/acceptance.py            # adb コマンド記録を残す
-python3 tests/delivery_check.py --zip APK-Manager-mac-v1.5.7.zip --py39 /path/to/python3.9
+python3 tests/delivery_check.py --zip APK-Manager-mac-v1.5.8.zip --py39 /path/to/python3.9 --py312 /path/to/python3.12
+python3 tests/setup_check.py --py312 /path/to/python3.12   # 実行環境チェック・自動インストールスクリプト（ローカルの疑似ダウンロード）
 python3 tests/diag_check.py      # 診断スクリプトが実行する adb は `adb version` だけであることを確認
 python3 tests/ui_check.py        # ヘッドレス Chromium：バージョン／制作者表示と各行のボタン
 APKMGR_TEST_CODE=/path/to/old/checkout python3 tests/acceptance.py 17   # 同じテストを旧コードで実行

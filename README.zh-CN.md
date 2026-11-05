@@ -7,7 +7,8 @@
 列出来，点一下就把 APK 提取出来。
 
 纯 Python 标准库 + 本地网页界面，外面包了一层 `.app`。不用 `pip install`，不用 Node，不用 Xcode。
-唯一的外部依赖是 `adb`，而且可以在界面里一键下载。
+**Apple 芯片（M1 及以后）的 Mac 下载即用**：`.app` 里自带 Python。唯一的外部依赖是 `adb`，可以在界面里一键下载，
+也可以用下面的「运行环境检测与自动安装」脚本一起装好。
 
 ![queue](docs/screenshot-queue.png)
 
@@ -88,19 +89,40 @@ adb 的退出码和输出都保留），也不开始下一项。**「恢复后�
 
 ## 安装
 
-1. 从 [Releases](../../releases) 下载 `APK-Manager-mac.zip` 并解压。
+1. 从 [Releases](../../releases) 下载 `APK-Manager-mac-v<版本>.zip` 并解压。
 2. 把 **APK Manager.app** 放到任意位置（应用程序文件夹也行）。
-3. **第一次打开需要右键 →「打开」→「打开」**：未签名应用直接双击会被 macOS 拦。想彻底跳过检查：
+3. **第一次打开**：未签名应用直接双击会被 macOS 拦。macOS 14 及以前：右键 →「打开」→「打开」。
+   macOS 15 起：先双击一次被拦下后，到**系统设置 → 隐私与安全性**，在下方点**「仍要打开」**。想彻底跳过检查：
    ```bash
    xattr -dr com.apple.quarantine "/Applications/APK Manager.app"
    ```
 4. 关掉窗口就会退出（约 25 秒后；安装进行中不会退出）。
 
-需要 **Python 3.8 或更新版本**。macOS 本身**并不自带可用的 Python**：在装 Xcode 命令行工具
-（`xcode-select --install`，目前会装上 3.9）之前，`/usr/bin/python3` 只是一个空壳入口。也可以用 Homebrew
-（`brew install python`）或 python.org 的安装包。启动器按绝对路径依次查找这些位置（从 Finder 启动的程序拿不到
-终端里的 `PATH`），都找不到时弹出提示。目前**尚未在真实 Mac 上验证**，请参考[验收清单](docs/MAC_ACCEPTANCE.md)
-和 `tools/mac_diagnose.sh`（只读诊断脚本）。
+**需要装什么？**
+
+| Mac | Python | adb |
+|---|---|---|
+| Apple 芯片（M1 及以后） | 不用装：`.app` 里自带（Python 3.12，只给本程序用） | 程序里一键下载，或用下面的脚本 |
+| Intel | 需要 Python 3.8+：用下面的脚本自动装，或自己装 | 同上 |
+
+**运行环境检测与自动安装**（`tools/setup_mac.command`，`.app` 里也带了一份）：检测本程序能用的 Python 和 adb，
+缺哪个就列出官方下载链接，确认后自动下载、校验并装好。装在 `~/Library/Application Support/APK安装管家/`，
+只给本程序用：不需要管理员密码，不改系统 Python、`PATH` 和 shell 配置，也不启动、重启或结束任何 adb 服务。
+不用先下载本工具，在「终端」里粘贴这一行即可：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/NegiGao/apk-manager-for-mac/main/tools/setup_mac.command | bash
+```
+
+- Python 来自 [python-build-standalone](https://github.com/astral-sh/python-build-standalone)（固定版本，SHA-256 校验）；
+  adb 来自 Google 官方 platform-tools。
+- `--check` 只检测、显示链接，不下载；`--yes` 不再询问。
+- 找不到可用的 Python 时，双击 APK Manager 会弹出提示，可以点**「自动安装」**直接在「终端」里运行这个脚本。
+
+也可以自己装 Python：Xcode 命令行工具（`xcode-select --install`；没装之前 `/usr/bin/python3` 只是空壳入口）、
+Homebrew（`brew install python`）或 python.org 的安装包。启动器在 Apple 芯片上先试启动自带的 Python，失败（例如被
+系统拦下）就记日志、改用上面这些位置；Intel Mac 不使用自带的那份。从 Finder 启动的程序拿不到终端里的 `PATH`，
+所以都按绝对路径查找。真实 Mac 上的情况见[验收清单](docs/MAC_ACCEPTANCE.md)和 `tools/mac_diagnose.sh`（只读诊断脚本）。
 
 同一时间只运行一份（由锁文件决定；再次双击只会重新打开窗口）。只有旧版本明确报告「空闲」时，才会请它退出、由新版
 接管。它正在工作（安装、读取应用列表、提取 APK），或者是 1.5.2 之前、报告不了提取状态的版本时，都不关它；在 macOS 上
@@ -112,7 +134,7 @@ adb 的退出码和输出都保留），也不开始下一项。**「恢复后�
 2. 设置 → 开发者选项 → 打开 **USB 调试**（小米等还要打开 **USB 安装**）。
 3. 连上数据线，在手机上点**允许**。
 
-Mac 上没有 `adb`？进**设置 → 自动下载 adb**，程序会从 Google 官方源取 platform-tools。
+Mac 上没有 `adb`？进**设置 → 自动下载 adb**，程序会从 Google 官方源取 platform-tools；也可以用上面的检测脚本。
 
 ---
 
@@ -172,7 +194,8 @@ python3 tests/acceptance.py      # 全部场景（约 10 分钟）；有失败�
 python3 tests/acceptance.py 10 13  # 只跑部分场景
 APKMGR_TEST_SERVER_PY=/path/to/python3.9 python3 tests/acceptance.py   # 用 3.9 运行程序
 APKMGR_TEST_EVIDENCE=./evidence python3 tests/acceptance.py            # 保留 adb 命令记录
-python3 tests/delivery_check.py --zip APK-Manager-mac-v1.5.7.zip --py39 /path/to/python3.9
+python3 tests/delivery_check.py --zip APK-Manager-mac-v1.5.8.zip --py39 /path/to/python3.9 --py312 /path/to/python3.12
+python3 tests/setup_check.py --py312 /path/to/python3.12   # 环境检测与自动安装脚本（本地假下载）
 python3 tests/diag_check.py      # 确认诊断脚本对 adb 只执行 `adb version`
 python3 tests/ui_check.py        # 无头 Chromium：版本 / 制作者显示与每行按钮
 APKMGR_TEST_CODE=/path/to/old/checkout python3 tests/acceptance.py 17   # 用同一套测试跑旧代码

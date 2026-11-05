@@ -8,7 +8,9 @@ the same order runs again. It also lists what's already on the device under the 
 names you see on the phone**, and pulls any of them back out as APK files.
 
 Pure Python standard library + a local web UI wrapped in a `.app` bundle. No `pip install`,
-no Node, no Xcode. The only external dependency is `adb`, which the app can download for you.
+no Node, no Xcode. **On Apple Silicon Macs (M1 and later) it works out of the box**: Python is bundled
+inside the `.app`. The only external dependency is `adb`, which the app can download for you — or use the
+environment check & auto-install script below.
 
 ![queue](docs/screenshot-queue.png)
 
@@ -115,22 +117,46 @@ macOS notification text.
 
 ## Install
 
-1. Download the latest `APK-Manager-mac.zip` from
+1. Download the latest `APK-Manager-mac-v<version>.zip` from
    [Releases](../../releases) and unzip it.
 2. Move **APK Manager.app** wherever you like (Applications is fine).
-3. **The first launch needs a right-click → Open → Open.** macOS blocks unsigned apps on a
-   plain double-click. To skip the check entirely:
+3. **First launch:** macOS blocks unsigned apps on a plain double-click. macOS 14 and earlier:
+   right-click → Open → Open. macOS 15 and later: double-click once, then go to **System Settings →
+   Privacy & Security** and click **Open Anyway** near the bottom. To skip the check entirely:
    ```bash
    xattr -dr com.apple.quarantine "/Applications/APK Manager.app"
    ```
 4. Closing the window quits the app (~25 s later; it never quits mid-install).
 
-Needs **Python 3.8 or newer**. macOS doesn't ship a usable Python on its own: `/usr/bin/python3` is a
-stub until Xcode Command Line Tools are installed (`xcode-select --install`, which currently brings
-3.9). Homebrew (`brew install python`) or the python.org installer work too. The launcher looks in
-those places by absolute path (Finder-launched apps don't get your terminal's `PATH`) and shows an
-alert if none is usable. Not yet verified on a real Mac — see [the acceptance checklist](docs/MAC_ACCEPTANCE.md)
-and `tools/mac_diagnose.sh` (read-only diagnostics).
+**What do I need to install?**
+
+| Mac | Python | adb |
+|---|---|---|
+| Apple Silicon (M1 and later) | Nothing — bundled in the `.app` (Python 3.12, used only by this app) | One click in the app, or the script below |
+| Intel | Python 3.8+: let the script below install it, or install your own | Same |
+
+**Environment check & auto-install** (`tools/setup_mac.command`, also inside the `.app`): checks for a Python
+and an `adb` this app can use; for whatever is missing it prints the official download links and, once you confirm,
+downloads, verifies and installs it into `~/Library/Application Support/APK安装管家/` — for this app only. No admin
+password, no changes to the system Python, `PATH` or shell config, and it never starts, restarts or kills an adb
+server. No need to download anything first — paste this line into Terminal:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/NegiGao/apk-manager-for-mac/main/tools/setup_mac.command | bash
+```
+
+- Python comes from [python-build-standalone](https://github.com/astral-sh/python-build-standalone) (pinned version,
+  SHA-256 verified); adb comes from Google's official platform-tools.
+- `--check` only checks and shows the links; `--yes` skips the question.
+- If no usable Python is found, double-clicking APK Manager shows an alert with an **Auto install** button that runs
+  this script in Terminal.
+
+Or install Python yourself: Xcode Command Line Tools (`xcode-select --install`; until then `/usr/bin/python3` is only
+a stub), Homebrew (`brew install python`) or the python.org installer. On Apple Silicon the launcher first test-starts
+the bundled Python; if that fails (e.g. blocked by macOS) it logs it and falls back to those locations. Intel Macs
+never use the bundled copy. Finder-launched apps don't get your terminal's `PATH`, so everything is looked up by
+absolute path. For real-Mac status see [the acceptance checklist](docs/MAC_ACCEPTANCE.md) and
+`tools/mac_diagnose.sh` (read-only diagnostics).
 
 Only one copy runs at a time (a lock file decides; double-clicking again just re-opens the window).
 If an older version is still running and reports that it's idle, it is asked to quit and the new one
@@ -146,7 +172,7 @@ quit it yourself. Closing the window and Quit both wait while any of those is in
 3. Plug in and tap **Allow** on the phone.
 
 No `adb` on your Mac? Open **Settings → Download adb automatically** — it fetches Google's
-official platform-tools.
+official platform-tools. The check script above works too.
 
 ---
 
@@ -213,7 +239,8 @@ python3 tests/acceptance.py      # all scenarios (≈10 min); exits non-zero if 
 python3 tests/acceptance.py 10 13  # just some of them
 APKMGR_TEST_SERVER_PY=/path/to/python3.9 python3 tests/acceptance.py   # run the app under 3.9
 APKMGR_TEST_EVIDENCE=./evidence python3 tests/acceptance.py            # keep adb command logs
-python3 tests/delivery_check.py --zip APK-Manager-mac-v1.5.7.zip --py39 /path/to/python3.9
+python3 tests/delivery_check.py --zip APK-Manager-mac-v1.5.8.zip --py39 /path/to/python3.9 --py312 /path/to/python3.12
+python3 tests/setup_check.py --py312 /path/to/python3.12   # environment check & auto-install script (local fake downloads)
 python3 tests/diag_check.py      # the diagnostics script only ever runs `adb version`
 python3 tests/ui_check.py        # headless Chromium: version/author line and per-row buttons
 APKMGR_TEST_CODE=/path/to/old/checkout python3 tests/acceptance.py 17   # same tests against old code

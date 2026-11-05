@@ -25,16 +25,19 @@ bash "/Applications/APK Manager.app/Contents/Resources/tools/mac_diagnose.sh"
 |---|---|---|---|
 | A1 | 解压 ZIP，**在 Finder 里双击** `APK Manager.app`（第一次右键→打开） | 窗口出现 | 诊断第 6 节有 `app.py --app-mode` 进程 |
 | A2 | 看实际用的是哪个 Python | 是你预期的那个，版本 ≥ 3.8 | 控制台「ADB 服务」卡片的「程序版本」一行；日志里 `launcher: python=` |
-| A3 | 没有任何可用 Python 的机器（可选） | 弹出三语提示，说明三种安装方式 | 不会自己弹「安装命令行工具」框 |
+| A3 | 没有任何可用 Python 的机器（可选） | 弹出三语提示，有「自动安装」按钮 | 不会自己弹「安装命令行工具」框 |
 | A4 | 把 .app 放进名字带中文和空格的文件夹（如 `~/下载 测试/`），再双击 | 正常启动 | 同 A1 |
 | A5 | 连续快速双击 3 次 | 只有 1 个后台进程；窗口被重新拉起 | 诊断第 6 节只有 1 个 `app.py --app-mode` |
 | A6 | 开两个窗口（再双击一次） | 控制台「后台调度线程」= 1 | 诊断第 6 节 `scheduler threads: 1` |
-| A7 | 控制台显示的版本 = Finder「显示简介」里的版本 | 一致（1.5.7） | 诊断第 2 节 version 与第 6 节 version |
+| A7 | 控制台显示的版本 = Finder「显示简介」里的版本 | 一致（1.5.8） | 诊断第 2 节 version 与第 6 节 version |
 | A8 | 旧版运行中直接打开新版 | 1.5.2 之前的旧版：不自动关闭，弹提示请你手动退出；1.5.2 及以后：空闲时被接管，安装 / 读取列表 / 提取中继续用旧版 | 诊断第 6 节 version |
 | A9 | 用新版覆盖旧版后打开 | 原来的队列、顺序、方案、设置都在 | 界面对照 |
 | A10 | 关掉窗口，等 30 秒 | `app.py --app-mode` 进程消失；adb 服务（如有）仍在，这是正常的共享服务 | 诊断第 5、6 节 |
 | A11 | 点「退出」 | 后台进程立即消失；adb 服务不受影响 | 同上 |
 | A12 | 有其他程序（Android Studio、scrcpy 等）在用 adb 时打开本程序 | 控制台把它们标为「adb 服务（由另一个 adb 启动）」或「外部／未知」，不报冲突；本程序不结束它们 | 控制台「ADB 服务」卡片；诊断第 5 节对照 PID |
+| A13 | Apple 芯片：解压后在 Finder 里首次打开（**不清除隔离属性**） | 能用自带 Python 启动；若被拦，如实记录拦截方式 | 日志 `launcher: python=…/Contents/Resources/python/bin/python3.12`；没有 `bundled python could not start` |
+| A14 | 终端运行 `bash "APK Manager.app/Contents/Resources/tools/setup_mac.command" --check` | 列出 Python / adb 是否就绪；缺少时给出官方链接；不创建任何文件 | 输出；`~/Library/Application Support/APK安装管家/` 无新增 |
+| A15 | （可选，Intel 或无 Python 的 Mac）一行命令自动安装后再打开 | 装到应用支持目录；启动器选中它 | 日志 `launcher: python=…/APK安装管家/python/bin/python3.12` |
 
 ### B. 需要一台**测试用**安卓手机（会往手机上装/卸应用，请勿用工作手机）
 
@@ -73,16 +76,19 @@ bash "/Applications/APK Manager.app/Contents/Resources/tools/mac_diagnose.sh"
 |---|---|---|---|
 | A1 | ZIP を展開し **Finder でダブルクリック**（初回は右クリック→開く） | ウインドウが開く | 診断 6 に `app.py --app-mode` |
 | A2 | 実際に使われた Python | 想定どおり、3.8 以上 | コンソール「ADB サーバ」の「アプリのバージョン」行、ログの `launcher: python=` |
-| A3 | 使える Python がない Mac（任意） | 3 言語の案内が出る | 「コマンドラインツールのインストール」ダイアログが勝手に出ない |
+| A3 | 使える Python がない Mac（任意） | 3 言語の案内と「自動インストール」ボタンが出る | 「コマンドラインツールのインストール」ダイアログが勝手に出ない |
 | A4 | 日本語・空白を含むフォルダに入れて起動 | 正常に起動 | A1 と同じ |
 | A5 | 素早く 3 回ダブルクリック | バックグラウンドは 1 つだけ | 診断 6 の `app.py --app-mode` が 1 つ |
 | A6 | ウインドウを 2 つ開く | スケジューラスレッド = 1 | 診断 6 の `scheduler threads: 1` |
-| A7 | コンソールのバージョン = Finder「情報を見る」のバージョン | 一致（1.5.7） | 診断 2 と 6 |
+| A7 | コンソールのバージョン = Finder「情報を見る」のバージョン | 一致（1.5.8） | 診断 2 と 6 |
 | A8 | 旧版が動いている状態で新版を開く | 1.5.2 より前の旧版：自動では終了せず、手動で終了するよう案内。1.5.2 以降：待機中なら交代、インストール・一覧読み込み・抽出中は旧版を使い続ける | 診断 6 |
 | A9 | 旧版を上書きして開く | 一覧・順番・プリセット・設定が残っている | 画面で確認 |
 | A10 | ウインドウを閉じて 30 秒待つ | `app.py --app-mode` が消える。adb サーバ（あれば）は残る（共有サーバなので正常） | 診断 5・6 |
 | A11 | 「終了」を押す | すぐに消える。adb サーバには影響なし | 同上 |
 | A12 | 他のソフト（Android Studio、scrcpy など）が adb を使っている状態で開く | 「adb サーバ（別の adb が起動）」または「外部／不明」と表示、競合扱いしない、終了させない | コンソール「ADB サーバ」、診断 5 の PID と照合 |
+| A13 | Apple シリコン：展開後 Finder で初回起動（**隔離属性は消さない**） | 同梱 Python で起動。ブロックされたらその内容をそのまま記録 | ログ `launcher: python=…/Contents/Resources/python/bin/python3.12`、`bundled python could not start` がない |
+| A14 | ターミナルで `bash "APK Manager.app/Contents/Resources/tools/setup_mac.command" --check` | Python / adb の状態表示。不足時は公式リンク。ファイルを作らない | 出力、`~/Library/Application Support/APK安装管家/` に追加なし |
+| A15 | （任意、Intel や Python のない Mac）1 行コマンドで自動インストール後に起動 | アプリ支援フォルダに入り、起動スクリプトがそれを選ぶ | ログ `launcher: python=…/APK安装管家/python/bin/python3.12` |
 
 ### B. **テスト用**の Android 端末が必要（アプリのインストール・削除を行います。業務用端末は使わないでください）
 
@@ -119,16 +125,19 @@ It is read-only: the only adb command it runs is `adb version` (it never connect
 |---|---|---|---|
 | A1 | Unzip and **double-click in Finder** (first time: right-click → Open) | Window opens | Diagnostics §6 shows `app.py --app-mode` |
 | A2 | Which Python is actually used | The one you expect, 3.8+ | Console "App version" line; log `launcher: python=` |
-| A3 | On a Mac with no usable Python (optional) | Trilingual alert listing three ways to install | No surprise "install Command Line Tools" dialog |
+| A3 | On a Mac with no usable Python (optional) | Trilingual alert with an Auto install button | No surprise "install Command Line Tools" dialog |
 | A4 | Put the .app in a folder whose name has CJK characters and spaces | Starts normally | As A1 |
 | A5 | Double-click three times quickly | One background process; window re-opened | §6 has a single `app.py --app-mode` |
 | A6 | Open two windows | Scheduler threads = 1 | §6 `scheduler threads: 1` |
-| A7 | Console version = Finder "Get Info" version | Same (1.5.7) | §2 vs §6 |
+| A7 | Console version = Finder "Get Info" version | Same (1.5.8) | §2 vs §6 |
 | A8 | Open the new version while the old one is running | Older than 1.5.2: not closed; a note asks you to quit it. 1.5.2+: replaced when idle; kept while installing, loading the app list or extracting | §6 version |
 | A9 | Replace the old app and open | Queue, order, saved orders and settings are kept | UI |
 | A10 | Close the window, wait 30 s | `app.py --app-mode` is gone; the adb server (if any) stays — it's a shared daemon | §5, §6 |
 | A11 | Press Quit | Gone immediately; adb server untouched | Same |
 | A12 | Open while another tool (Android Studio, scrcpy…) uses adb | Shown as "adb server (started by another adb)" or "external / unknown", never as a conflict; not terminated | Console "ADB server"; match PIDs with §5 |
+| A13 | Apple Silicon: first open in Finder after unzipping (**don't clear quarantine**) | Starts with the bundled Python; if blocked, record exactly how | Log `launcher: python=…/Contents/Resources/python/bin/python3.12`; no `bundled python could not start` |
+| A14 | In Terminal: `bash "APK Manager.app/Contents/Resources/tools/setup_mac.command" --check` | Reports Python / adb; official links when missing; creates no files | Output; nothing new in `~/Library/Application Support/APK安装管家/` |
+| A15 | (Optional, Intel or no-Python Mac) one-line auto install, then open | Installed under Application Support; launcher picks it | Log `launcher: python=…/APK安装管家/python/bin/python3.12` |
 
 ### B. Needs a **test** Android phone (installs/uninstalls apps — don't use a work phone)
 

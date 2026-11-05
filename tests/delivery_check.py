@@ -101,9 +101,10 @@ def main():
     ap.add_argument("--py39")
     ap.add_argument("--old14")
     ap.add_argument("--old150")
+    ap.add_argument("--py312", help="完整版检查（D6）用：本机的 Python 3.12，用来代替内置的 macOS 解释器跑起来")
     ap.add_argument("--only", help="只跑这些检查，逗号分隔，如 D1,D3")
     a = ap.parse_args()
-    only = set((a.only or "D1,D2,D3,D4,D5").upper().split(","))
+    only = set((a.only or "D1,D2,D3,D4,D5,D6").upper().split(","))
     version = {}
     exec(open(os.path.join(REPO, "core", "version.py")).read(), version)
     VERSION = version["VERSION"]
@@ -138,6 +139,8 @@ def main():
         d4(app, a.py39)
     if "D5" in only:
         d5(app, a.old14, a.old150, VERSION)
+    if "D6" in only:
+        d6(a.zip, app, a.py312, a.py39)
     return finish()
 
 
@@ -181,7 +184,7 @@ def d3(app, res, py39, VERSION):
             check(st["adb"]["available"] and "Library/Android/sdk" in (st["adb"]["path"] or ""),
                   "PATH 里没有 adb 时，仍按绝对路径找到：%s" % st["adb"]["path"])
             check(not any("cpython-39" in f for f in os.listdir(os.path.join(res, "core", "__pycache__"))),
-                  "目录只读：没有写入新的字节码，3.13 的 .pyc 被忽略，从源码运行")
+                  "目录只读：没有写入新的字节码，其他版本的 .pyc 被忽略，从源码运行")
             log = open(logf).read()
             check("launcher: bundle=" in log and "python=%s" % os.path.join(home, ".pyenv/shims/python3") in log,
                   "日志记录了启动器选中的 Python")
@@ -273,6 +276,136 @@ def d5(app, old14, old150, VERSION):
         check(after.get("version") == VERSION, "升级后界面版本 %s" % after.get("version"))
         http(nport, "/api/quit", {"force": True}); p.wait(10)
 
+
+
+RUNTIME_ABSENT = ["include", "share", "lib/pkgconfig", "lib/libpython3.12.dylib", "lib/tcl9.0", "lib/tk9.0",
+                  "lib/python3.12/idlelib", "lib/python3.12/tkinter", "lib/python3.12/ensurepip",
+                  "lib/python3.12/site-packages", "lib/python3.12/test", "bin/python3", "bin/pip3"]
+
+
+def macho_info(path):
+    """读 Mach-O 头：(是否 64 位 Mach-O, CPU 类型, 是否带代码签名段)。"""
+    import struct
+    with open(path, "rb") as f:
+        hdr = f.read(32)
+        magic, cpu, _sub, _ft, ncmds, sizeofcmds = struct.unpack("<IiiiII", hdr[:24])
+        if magic != 0xFEEDFACF:
+            return False, None, False
+        cmds = f.read(sizeofcmds)
+    off, signed = 0, False
+    for _ in range(ncmds):
+        cmd, size = struct.unpack("<II", cmds[off:off + 8])
+        signed = signed or cmd == 0x1D           # LC_CODE_SIGNATURE
+        off += size
+    return True, cpu, signed
+
+
+def d6(zip_path, app, py312, py39):
+    print("\n[D6] 完整版：内置 Apple 芯片用的 Python")
+    res = os.path.join(app, "Contents", "Resources")
+    rt = os.path.join(res, "python")
+    bpy = os.path.join(rt, "bin", "python3.12")
+    if not os.path.exists(bpy):
+        check(False, "包里没有内置 Python（Contents/Resources/python/bin/python3.12）")
+        return
+    with zipfile.ZipFile(zip_path) as z:
+        infos = z.infolist()
+    links = [i.filename for i in infos if stat.S_ISLNK(i.external_attr >> 16)]
+    check(not links, "ZIP 里没有符号链接（%d 个）" % len(links))
+    bm = {i.filename: i.external_attr >> 16 for i in infos}.get("APK Manager.app/Contents/Resources/python/bin/python3.12", 0)
+    check(bm & stat.S_IXUSR, "ZIP 里内置解释器带可执行权限（%o）" % bm)
+    os.chmod(bpy, 0o755)
+    is64, cpu, signed = macho_info(bpy)
+    check(is64 and cpu == 0x0100000C, "内置解释器是 arm64 的 Mach-O（cpu=%s）" % (hex(cpu) if cpu is not None else None))
+    check(signed, "内置解释器保留了原包的代码签名段（LC_CODE_SIGNATURE）")
+    present = [p for p in RUNTIME_ABSENT if os.path.exists(os.path.join(rt, p))]
+    check(not present, "裁掉的部分确实不在包里（Tk / IDLE / pip / 头文件 / 测试 / 重复的 libpython）%s" % (present or ""))
+    check(os.path.exists(os.path.join(rt, "RUNTIME.txt")) and os.path.exists(os.path.join(rt, "lib", "python3.12", "LICENSE.txt")),
+          "带来源说明 RUNTIME.txt 和 Python 许可证")
+    import struct
+    std = os.path.join(rt, "lib", "python3.12")
+    srcs, missing, wrong = 0, [], 0
+    for d, ds, fs in os.walk(std):
+        if "__pycache__" in d:
+            continue
+        for n in fs:
+            if n.endswith(".py"):
+                srcs += 1
+                pyc = os.path.join(d, "__pycache__", n[:-3] + ".cpython-312.pyc")
+                if not os.path.exists(pyc):
+                    missing.append(os.path.relpath(os.path.join(d, n), std))
+                elif struct.unpack("<I", open(pyc, "rb").read(8)[4:8])[0] != 1:
+                    wrong += 1
+    appc = [os.path.join(res, "core", "__pycache__", n[:-3] + ".cpython-312.pyc")
+            for n in os.listdir(os.path.join(res, "core")) if n.endswith(".py")]
+    appc.append(os.path.join(res, "__pycache__", "app.cpython-312.pyc"))
+    app_missing = [p for p in appc if not os.path.exists(p)]
+    check(not missing and not wrong and not app_missing,
+          "标准库 %d 个模块 + 程序代码都有 3.12 字节码，且为不看时间戳的 unchecked-hash 方式（缺 %d，方式不对 %d，程序缺 %d）"
+          % (srcs, len(missing), wrong, len(app_missing)))
+    if not py312:
+        print("     （没给 --py312，跳过启动器选择的模拟）")
+        return
+
+    # 启动器选择：在 Linux 上用假的 uname 扮演 Apple 芯片，用包一层的脚本代替 macOS 解释器（记录被调用）
+    orig = bpy + ".macho"
+    shutil.move(bpy, orig)
+    fakebin = tempfile.mkdtemp(prefix="fakebin-")
+
+    def set_arch(arch):
+        with open(os.path.join(fakebin, "uname"), "w") as f:
+            f.write("#!/bin/sh\n[ \"$1\" = -m ] && echo %s && exit 0\nexec /usr/bin/uname \"$@\"\n" % arch)
+        os.chmod(os.path.join(fakebin, "uname"), 0o755)
+
+    def set_bundled(works, mark):
+        with open(bpy, "w") as f:
+            if works:
+                f.write("#!/bin/sh\necho \"$*\" >> %s\nexec %s \"$@\"\n" % (mark, py312))
+            else:
+                f.write("#!/bin/sh\necho \"$*\" >> %s\necho 'killed: blocked' >&2\nexit 137\n" % mark)
+        os.chmod(bpy, 0o755)
+
+    def run(arch, works, env_extra=None, py=py39):
+        set_arch(arch)
+        home = finder_home(py=py)
+        mark = os.path.join(home, "bundled-calls.log")
+        set_bundled(works, mark)
+        env = {"PATH": fakebin + ":/usr/bin:/bin:/usr/sbin:/sbin"}
+        env.update(env_extra or {})
+        p = launch_like_finder(app, home, env)
+        port = wait_port(home)
+        st = http(port, "/api/state") if port else {}
+        calls = open(mark).read().splitlines() if os.path.exists(mark) else []
+        log = open(os.path.join(home, "Library", "Logs", "APK安装管家.log")).read()
+        if port:
+            http(port, "/api/quit", {"force": True})
+        try:
+            p.wait(15)
+        except Exception:
+            p.kill()
+        return port, st.get("runtime", {}), calls, log, home
+
+    try:
+        port, rtinfo, calls, log, home = run("arm64", True, py=None)
+        check(port and any("app.py --app-mode" in c for c in calls) and "python=%s" % bpy in log,
+              "Apple 芯片、本机没有任何 Python：用内置 Python 启动成功（端口 %s，日志选中内置解释器）" % port)
+        check(any(c.strip() == "-S -c" for c in calls) and calls.index(next(c for c in calls if "app.py" in c)) > 0,
+              "先做一次试启动（-S -c ''），再正式启动")
+        port, rtinfo, calls, log, home = run("arm64", False)
+        check(port and "bundled python could not start" in log
+              and "python=%s" % os.path.join(home, ".pyenv/shims/python3") in log and rtinfo.get("pythonVersion", "").startswith("3.9"),
+              "内置 Python 试启动失败（模拟被系统拦下）：记日志，退回系统 Python 3.9 启动成功")
+        check(not any("app.py" in c for c in calls), "失败后没有再用内置 Python 正式启动")
+        port, rtinfo, calls, log, home = run("x86_64", True)
+        check(port and not calls and "python=%s" % os.path.join(home, ".pyenv/shims/python3") in log,
+              "Intel Mac（x86_64）：完全不碰内置 Python，用系统 Python 启动")
+        port, rtinfo, calls, log, home = run("arm64", True, {"APKMGR_PYTHON": py39})
+        check(port and not calls and "python=%s" % py39 in log,
+              "指定了 APKMGR_PYTHON 时以它为准，不用内置 Python")
+    finally:
+        os.remove(bpy)
+        shutil.move(orig, bpy)
+        shutil.rmtree(fakebin, ignore_errors=True)
 
 
 def finish():
